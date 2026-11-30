@@ -117,6 +117,22 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+
+async def scan_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    from market_data import market_status
+
+    status_info = market_status()
+
+    await update.message.reply_text(
+        "🔍 POCKET AI SCANNER\n\n"
+        f"🌐 NORMAL՝ {status_info['normal']}\n"
+        f"🌐 OTC՝ {status_info['otc']}\n\n"
+        "⏱ Ժամանակահատվածներ՝ M1 / M3\n\n"
+        "⚠️ Իրական սկանավորումը կաշխատի "
+        "շուկայական տվյալների աղբյուրը միացնելուց հետո։"
+    )
+
+
 def main():
     if not TOKEN:
         raise RuntimeError(
@@ -128,6 +144,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("status", status))
+    app.add_handler(CommandHandler("scan", scan_command))
 
     print("Pocket AI Signals Bot started!")
     app.run_polling()
@@ -135,3 +152,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
