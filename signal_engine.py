@@ -1,4 +1,3 @@
-
 from main import calculate_rsi, calculate_ema
 from macd import calculate_macd
 
@@ -16,36 +15,47 @@ def generate_signal(prices):
     ema21 = calculate_ema(prices, 21)
     macd = calculate_macd(prices)
 
-    if None in (rsi, ema9, ema21, macd):
+    if rsi is None or ema9 is None or ema21 is None or macd is None:
         return {
             "signal": "WAIT",
             "confidence": 0,
             "reason": "Indicators unavailable"
         }
 
-    score = 0
+    bullish = 0
+    bearish = 0
     reasons = []
 
     if ema9 > ema21:
-        score += 1
+        bullish += 1
         reasons.append("EMA bullish")
+    elif ema9 < ema21:
+        bearish += 1
+        reasons.append("EMA bearish")
 
     if macd["macd"] > 0:
-        score += 1
+        bullish += 1
         reasons.append("MACD bullish")
+    elif macd["macd"] < 0:
+        bearish += 1
+        reasons.append("MACD bearish")
 
     if rsi > 50:
-        score += 1
+        bullish += 1
         reasons.append("RSI bullish")
+    elif rsi < 50:
+        bearish += 1
+        reasons.append("RSI bearish")
 
-    if score == 3:
+    if bullish > bearish:
         signal = "CALL"
-    elif score == 0:
+        confidence = round(bullish / 3 * 100)
+    elif bearish > bullish:
         signal = "PUT"
+        confidence = round(bearish / 3 * 100)
     else:
         signal = "WAIT"
-
-    confidence = round(score / 3 * 100)
+        confidence = 0
 
     return {
         "signal": signal,
