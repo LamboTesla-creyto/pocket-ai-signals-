@@ -1,12 +1,17 @@
 
 import os
 import logging
+
 from telegram import Update
 from telegram.ext import (
     Application,
     CommandHandler,
     ContextTypes,
 )
+
+from market_data import load_market_data, market_status
+from scanner import scan_assets, format_scan_results
+
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -16,85 +21,14 @@ logging.basicConfig(
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 
-def calculate_ema(prices, period):
-    if len(prices) < period:
-        return None
-
-    multiplier = 2 / (period + 1)
-    ema = sum(prices[:period]) / period
-
-    for price in prices[period:]:
-        ema = (price - ema) * multiplier + ema
-
-    return ema
-
-
-def calculate_rsi(prices, period=14):
-    if len(prices) <= period:
-        return None
-
-    changes = [
-        prices[i] - prices[i - 1]
-        for i in range(1, len(prices))
-    ]
-
-    gains = [max(x, 0) for x in changes]
-    losses = [max(-x, 0) for x in changes]
-
-    avg_gain = sum(gains[:period]) / period
-    avg_loss = sum(losses[:period]) / period
-
-    for i in range(period, len(changes)):
-        avg_gain = (
-            avg_gain * (period - 1) + gains[i]
-        ) / period
-
-        avg_loss = (
-            avg_loss * (period - 1) + losses[i]
-        ) / period
-
-    if avg_loss == 0:
-        return 100
-
-    rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
-
-
-def analyze_market(prices):
-    if len(prices) < 35:
-        return "Անհրաժեշտ է առնվազն 35 գնի տվյալ։"
-
-    rsi = calculate_rsi(prices)
-    ema9 = calculate_ema(prices, 9)
-    ema21 = calculate_ema(prices, 21)
-
-    if rsi is None or ema9 is None or ema21 is None:
-        return "Տվյալները բավարար չեն։"
-
-    if rsi < 30 and ema9 > ema21:
-        signal = "CALL ⬆️"
-    elif rsi > 70 and ema9 < ema21:
-        signal = "PUT ⬇️"
-    else:
-        signal = "ՍՊԱՍԵԼ ⏳"
-
-    return (
-        f"📊 RSI: {rsi:.2f}\n"
-        f"EMA 9: {ema9:.6f}\n"
-        f"EMA 21: {ema21:.6f}\n\n"
-        f"🎯 Վերլուծության արդյունք: {signal}\n"
-        f"⚠️ Սա երաշխավորված կանխատեսում չէ։"
-    )
-
-
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🤖 Բարի գալուստ Pocket AI Signals Bot!\n\n"
         "📊 Շուկաներ՝ OTC / NORMAL\n"
         "⏱ Ժամանակահատվածներ՝ M1 / M3\n\n"
-        "Օգտագործիր /help հրամանը։\n\n"
-        "Նշում՝ իրական շուկայական տվյալների կապը "
-        "դեռ պետք է ավելացվի։"
+        "Օգտագործիր /help հրամանը։\n"
+        "Նշում՝ իրական շուկայական տվյալների աղբյուրը "
+        "դեռ պետք է միացվի։"
     )
 
 
@@ -103,34 +37,51 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📌 Հրամաններ\n\n"
         "/start - Սկսել\n"
         "/help - Օգնություն\n"
-        "/status - Բոտի կարգավիճակ\n\n"
+        "/status - Բոտի կարգավիճակ\n"
+        "/scan - Սկանավորել շուկաները\n\n"
         "Իրական ազդանշանները հասանելի կլինեն "
-        "շուկայական տվյալների աղբյուրի միացումից հետո։"
+        "տվյալների աղբյուրը միացնելուց հետո։"
     )
 
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    info = market_status()
+
     await update.message.reply_text(
-        "🟢 Telegram բոտը աշխատում է։\n"
-        "📡 Շուկայական տվյալներ՝ միացված չեն։\n"
-        "🧠 RSI / EMA վերլուծության մոդուլ՝ պատրաստ։"
+        "🤖 POCKET AI STATUS\n\n"
+        "🟢 Telegram բոտ՝ աշխատում է\n"
+        f"🌐 NORMAL՝ {info['normal']}\n"
+        f"🌐 OTC՝ {info['otc']}\n"
+        "⏱ M1 / M3՝ նախատեսված են"
     )
 
 
-
-async def scan_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    from market_data import market_status
-
-    status_info = market_status()
-
+async def scan_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
     await update.message.reply_text(
-        "🔍 POCKET AI SCANNER\n\n"
-        f"🌐 NORMAL՝ {status_info['normal']}\n"
-        f"🌐 OTC՝ {status_info['otc']}\n\n"
-        "⏱ Ժամանակահատվածներ՝ M1 / M3\n\n"
-        "⚠️ Իրական սկանավորումը կաշխատի "
-        "շուկայական տվյալների աղբյուրը միացնելուց հետո։"
+        "🔍 Սկսում եմ շուկաների սկանավորումը..."
     )
+
+    try:
+        market_data = load_market_data()
+        results = scan_assets(market_data)
+        message = format_scan_results(results)
+
+        if not market_data:
+            message = (
+                "⚠️ Շուկայական տվյալների աղբյուրը միացված չէ։\n\n"
+                "Իրական սկանավորումը դեռ հնարավոր չէ։"
+            )
+
+        await update.message.reply_text(message)
+
+    except Exception:
+        logging.exception("Market scan failed")
+        await update.message.reply_text(
+            "❌ Սկանավորման ընթացքում սխալ առաջացավ։"
+        )
 
 
 def main():
@@ -152,4 +103,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
