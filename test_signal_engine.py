@@ -1,64 +1,31 @@
-from main import calculate_rsi, calculate_ema
-from macd import calculate_macd
+import unittest
+
+from signal_engine import generate_signal
 
 
-def generate_signal(prices):
-    if len(prices) < 50:
-        return {
-            "signal": "WAIT",
-            "confidence": 0,
-            "reason": "Not enough market data"
-        }
+class TestSignalEngine(unittest.TestCase):
 
-    rsi = calculate_rsi(prices)
-    ema9 = calculate_ema(prices, 9)
-    ema21 = calculate_ema(prices, 21)
-    macd = calculate_macd(prices)
+    def test_not_enough_data(self):
+        result = generate_signal([1, 2, 3])
+        self.assertEqual(result["signal"], "WAIT")
+        self.assertEqual(result["confidence"], 0)
 
-    if rsi is None or ema9 is None or ema21 is None or macd is None:
-        return {
-            "signal": "WAIT",
-            "confidence": 0,
-            "reason": "Indicators unavailable"
-        }
+    def test_result_has_required_fields(self):
+        prices = [100 + i for i in range(60)]
+        result = generate_signal(prices)
 
-    bullish = 0
-    bearish = 0
-    reasons = []
+        self.assertIn("signal", result)
+        self.assertIn("confidence", result)
+        self.assertIn("reason", result)
 
-    if ema9 > ema21:
-        bullish += 1
-        reasons.append("EMA bullish")
-    elif ema9 < ema21:
-        bearish += 1
-        reasons.append("EMA bearish")
+    def test_signal_is_valid(self):
+        prices = [100 + i for i in range(60)]
+        result = generate_signal(prices)
 
-    if macd["macd"] > 0:
-        bullish += 1
-        reasons.append("MACD bullish")
-    elif macd["macd"] < 0:
-        bearish += 1
-        reasons.append("MACD bearish")
+        self.assertIn(result["signal"], ["CALL", "PUT", "WAIT"])
+        self.assertGreaterEqual(result["confidence"], 0)
+        self.assertLessEqual(result["confidence"], 100)
 
-    if rsi > 50:
-        bullish += 1
-        reasons.append("RSI bullish")
-    elif rsi < 50:
-        bearish += 1
-        reasons.append("RSI bearish")
 
-    if bullish >= 2 and bullish > bearish:
-        signal = "CALL"
-        confidence = round(bullish / 3 * 100)
-    elif bearish >= 2 and bearish > bullish:
-        signal = "PUT"
-        confidence = round(bearish / 3 * 100)
-    else:
-        signal = "WAIT"
-        confidence = 0
-
-    return {
-        "signal": signal,
-        "confidence": confidence,
-        "reason": ", ".join(reasons) or "No clear direction"
-    }
+if __name__ == "__main__":
+    unittest.main()
