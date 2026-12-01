@@ -1,0 +1,52 @@
+name: Pocket Option OTC Data Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: "Pocket Option OTC symbol (example: EURUSD_otc)"
+        required: true
+        default: "EURUSD_otc"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pocket-option-readonly-data-check
+  cancel-in-progress: true
+
+jobs:
+  check-readonly-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      POCKET_OPTION_SSID: ${{ secrets.POCKET_OPTION_SSID }}
+      POCKET_OPTION_ASSET: ${{ inputs.asset }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check that the private session secret exists
+        shell: bash
+        run: |
+          if [ -z "$POCKET_OPTION_SSID" ]; then
+            echo "RESULT: Add POCKET_OPTION_SSID in GitHub Actions secrets before running this check."
+            exit 1
+          fi
+          echo "RESULT: Session secret is present (value hidden)."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install read-only client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "git+https://github.com/ChipaDevTeam/BinaryOptionsTools-v2.git@300569e50ece8cae1b88a5525e9268263141446f#subdirectory=python"
+
+      - name: Fetch OTC candles only (no trades)
+        run: python -u pocket_option_data_check.py
