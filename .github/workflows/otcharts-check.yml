@@ -1,0 +1,29 @@
+name: OTCharts API Check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/otcharts-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check OTCharts account without exposing the API key
+        env:
+          OTCHARTS_API_KEY: ${{ secrets.OTCHARTS_API_KEY }}
+        shell: bash
+        run: |
+          set +x
+          if [ -z "$OTCHARTS_API_KEY" ]; then
+            echo "RESULT: OTCHARTS_API_KEY secret is missing or empty"
+            exit 1
+          fi
+          echo "RESULT: API key secret is present"
+          response=$(curl -sS --max-time 20 -H "Authorization: Bearer $OTCHARTS_API_KEY" -w '\nHTTP_STATUS:%{http_code}' https://otcharts.com/v1/usage)
+          printf '%s\n' "$response"
