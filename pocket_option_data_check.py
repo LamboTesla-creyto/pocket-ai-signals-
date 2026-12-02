@@ -10,8 +10,8 @@ from BinaryOptionsToolsV2.pocketoption import PocketOptionAsync
 def safe_error_message(exc, ssid):
     message = str(exc).replace(ssid, "[REDACTED]") if ssid else str(exc)
     message = re.sub(
-        r"(?i)(session|ssid|token|authorization)([=: ]+)[^,\\s]+",
-        r"\\1\\2[REDACTED]",
+        r"(?i)(session|ssid|token|authorization)([=: ]+)[^,\s]+",
+        lambda match: match.group(1) + match.group(2) + "[REDACTED]",
         message,
     )
     message = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_./+=-]{40,}", "[REDACTED]", message)
@@ -31,7 +31,6 @@ async def main():
 
     try:
         async with PocketOptionAsync(ssid=ssid) as client:
-            # The client documentation recommends allowing connection initialization.
             await asyncio.sleep(3)
             all_ok = True
             for period, label in ((60, "M1"), (180, "M3")):
