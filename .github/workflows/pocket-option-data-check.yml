@@ -7,6 +7,12 @@ on:
         description: "Pocket Option OTC symbol (example: EURUSD_otc)"
         required: true
         default: "EURUSD_otc"
+  push:
+    branches:
+      - main
+    paths:
+      - "pocket_option_data_check.py"
+      - ".github/workflows/pocket-option-data-check.yml"
 
 permissions:
   contents: read
@@ -21,7 +27,7 @@ jobs:
     timeout-minutes: 15
     env:
       POCKET_OPTION_SSID: ${{ secrets.POCKET_OPTION_SSID }}
-      POCKET_OPTION_ASSET: ${{ inputs.asset }}
+      POCKET_OPTION_ASSET: ${{ inputs.asset || 'EURUSD_otc' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
