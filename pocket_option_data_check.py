@@ -1,9 +1,21 @@
 import asyncio
 import math
 import os
+import re
 import sys
 
 from BinaryOptionsToolsV2.pocketoption import PocketOptionAsync
+
+
+def safe_error_message(exc, ssid):
+    message = str(exc).replace(ssid, "[REDACTED]") if ssid else str(exc)
+    message = re.sub(
+        r"(?i)(session|ssid|token|authorization)([=: ]+)[^,\\s]+",
+        r"\\1\\2[REDACTED]",
+        message,
+    )
+    message = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_./+=-]{40,}", "[REDACTED]", message)
+    return message[:240] or "No safe error details available"
 
 
 async def main():
@@ -19,6 +31,8 @@ async def main():
 
     try:
         async with PocketOptionAsync(ssid=ssid) as client:
+            # The client documentation recommends allowing connection initialization.
+            await asyncio.sleep(3)
             all_ok = True
             for period, label in ((60, "M1"), (180, "M3")):
                 candles = await client.candles(asset, period, count=60)
@@ -43,8 +57,7 @@ async def main():
             print("RESULT: INSUFFICIENT_CANDLES")
             return 1
     except Exception as exc:
-        # Never print exception text: some broker libraries include connection details.
-        print(f"RESULT: CONNECTION_OR_DATA_ERROR ({type(exc).__name__})")
+        print(f"RESULT: {type(exc).__name__}: {safe_error_message(exc, ssid)}")
         return 1
 
 
