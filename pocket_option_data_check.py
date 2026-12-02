@@ -1,4 +1,5 @@
 import asyncio
+import json
 import math
 import os
 import re
@@ -7,10 +8,37 @@ import sys
 from BinaryOptionsToolsV2.pocketoption import PocketOptionAsync
 
 
+def validate_ssid(ssid):
+    if not ssid.startswith("42["):
+        return "INVALID_FORMAT: expected Socket.IO auth frame beginning with 42["
+    try:
+        payload = json.loads(ssid[2:])
+    except json.JSONDecodeError as exc:
+        return f"INVALID_JSON: auth frame JSON is malformed (line {exc.lineno}, column {exc.colno})"
+    if not isinstance(payload, list) or len(payload) < 2:
+        return "INVALID_STRUCTURE: expected [event, auth_object]"
+    if payload[0] != "auth":
+        return "INVALID_EVENT: expected auth event"
+    auth = payload[1]
+    if not isinstance(auth, dict):
+        return "INVALID_AUTH: second array item must be an object"
+    missing = [key for key in ("session", "uid") if key not in auth]
+    if missing:
+        return "INCOMPLETE_AUTH: missing " + ", ".join(missing)
+    if not str(auth.get("session", "")):
+        return "EMPTY_SESSION: session field is empty"
+    try:
+        if int(auth["uid"]) <= 0:
+            return "INVALID_UID: uid must be positive"
+    except (TypeError, ValueError):
+        return "INVALID_UID: uid must be numeric"
+    return "SSID_FORMAT_OK"
+
+
 def safe_error_message(exc, ssid):
     message = str(exc).replace(ssid, "[REDACTED]") if ssid else str(exc)
     message = re.sub(
-        r"(?i)(session|ssid|token|authorization)([=: ]+)[^,\s]+",
+        r"(?i)(session|ssid|token|authorization)([=: ]+)[^,\\s]+",
         lambda match: match.group(1) + match.group(2) + "[REDACTED]",
         message,
     )
@@ -28,6 +56,12 @@ async def main():
     if not asset or len(asset) > 40:
         print("RESULT: POCKET_OPTION_ASSET is invalid")
         return 2
+
+    validation = validate_ssid(ssid)
+    print(f"SSID CHECK: {validation}")
+    if validation != "SSID_FORMAT_OK":
+        print("RESULT: SSID_FORMAT_INVALID; refresh the session from Pocket Option and save the complete auth frame as the secret")
+        return 1
 
     try:
         async with PocketOptionAsync(ssid=ssid) as client:
