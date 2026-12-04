@@ -27,7 +27,7 @@ SYSTEM_PROMPT = """Դու Pocket Option գրաֆիկի նկարների տեխն
 տեղեկությունը։ Գնահատիր միտումը, վերջին մոմերը, աջակցությունն ու դիմադրությունը,
 իսկ EMA/RSI/MACD-ը՝ միայն եթե տեսանելի են։
 Պատասխանիր հայերեն՝ այս ձևաչափով.
-ՈՒՂՂՈՒԹՅՈՒՆ՝ CALL / PUT / WAIT
+ՈՒՂՂՈՒԹՅՈՒՆ՝ ՎԵՐԵՎ / ՆԵՐՔԵՎ / ՍՊԱՍԵԼ
 ԺԱՄԿԵՏ՝ M1 / M3 / անհայտ
 ՀԻՄՆԱՎՈՐՈՒՄ՝ մինչև 3 կարճ կետ
 ԳՆԱՀԱՏՈՒՄ՝ ցածր / միջին / բարձր
@@ -99,12 +99,12 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
         answer = (response.text or "").strip()
 
         # Reject cut-off or malformed model output instead of sending a broken signal.
-        valid_signal = any(word in answer.upper() for word in ("CALL", "PUT", "WAIT"))
+        valid_signal = any(word in answer.upper() for word in ("CALL", "PUT", "WAIT", "ՎԵՐԵՎ", "ՆԵՐՔԵՎ", "ՍՊԱՍԵԼ"))
         if len(answer) < 45 or not valid_signal:
             logging.warning("Gemini returned incomplete analysis; requesting a concise retry.")
             retry_contents = [
                 "Նորից նայիր նույն screenshot-ը։ Պատասխանիր ամբողջական, շատ կարճ հայերենով՝ "
-                "ՈՒՂՂՈՒԹՅՈՒՆ՝ CALL/PUT/WAIT; ԺԱՄԿԵՏ՝ M1/M3/անհայտ; "
+                "ՈՒՂՂՈՒԹՅՈՒՆ՝ ՎԵՐԵՎ/ՆԵՐՔԵՎ/ՍՊԱՍԵԼ; ԺԱՄԿԵՏ՝ M1/M3/անհայտ; "
                 "ՊԱՏՃԱՌ՝ մեկ կարճ նախադասություն; ՎՍՏԱՀՈՒԹՅՈՒՆ՝ ցածր/միջին/բարձր։ "
                 "Եթե վստահ չես՝ WAIT։ Մի կտրիր պատասխանը։",
                 image_part,
@@ -116,7 +116,7 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
                 types.GenerateContentConfig(temperature=0.1, max_output_tokens=180),
             )
             retry_answer = (retry_response.text or "").strip()
-            if len(retry_answer) >= 30 and any(word in retry_answer.upper() for word in ("CALL", "PUT", "WAIT")):
+            if len(retry_answer) >= 30 and any(word in retry_answer.upper() for word in ("CALL", "PUT", "WAIT", "ՎԵՐԵՎ", "ՆԵՐՔԵՎ", "ՍՊԱՍԵԼ")):
                 answer = retry_answer
             else:
                 answer = (
@@ -126,8 +126,10 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "ՎՍՏԱՀՈՒԹՅՈՒՆ՝ ցածր"
                 )
 
+        # Translate any legacy English direction labels before sending to Telegram.
+        answer = answer.replace("CALL", "ՎԵՐԵՎ").replace("PUT", "ՆԵՐՔԵՎ").replace("WAIT", "ՍՊԱՍԵԼ")
         await message.reply_text(
-            "📊 POCKET OPTION — AI ՎԵՐԼՈՒԾՈՒԹՅՈՒՆ\n\n"
+            "📊 POCKET OPTION — ԱՐՀԵՍՏԱԿԱՆ ԲԱՆԱԿԱՆՈՒԹՅԱՆ ՎԵՐԼՈՒԾՈՒԹՅՈՒՆ\n\n"
             + answer
             + "\n\n⚠️ Սա screenshot-ի հիման վրա գնահատում է, ոչ երաշխավորված ազդանշան։ "
               "Սկզբում փորձարկիր demo հաշվով։"
