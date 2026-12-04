@@ -9,7 +9,6 @@ _symbol = None
 _cache = None
 _cache_time = 0
 _last_error = None
-_usage_cache = None
 
 
 def _provider():
@@ -57,14 +56,26 @@ def load_market_data(force=False):
         return _cache
     try:
         client, symbol = _provider()
+        usage = client.usage()  # Usage checks do not consume the candle quota.
+        remaining = getattr(usage, "remaining", None)
+        if remaining is not None and remaining < 2:
+            raise RuntimeError("OTCharts request allowance is too low for M1/M3 candles")
+
         result = {"OTC": {"M1": {}, "M3": {}}}
+        now = time.time()
         for seconds, label in ((60, "M1"), (180, "M3")):
             candles = list(client.candles("otc", symbol, tf=seconds, limit=100))
             valid = []
             for candle in candles:
                 try:
+                    timestamp = float(_candle_value(candle, "time"))
+                    if timestamp > 1_000_000_000_000:
+                        timestamp /= 1000
+                    # Never analyse a candle that has not fully closed yet.
+                    if timestamp + seconds > now:
+                        continue
                     values = {
-                        "time": _candle_value(candle, "time"),
+                        "time": timestamp,
                         "open": float(_candle_value(candle, "open")),
                         "high": float(_candle_value(candle, "high")),
                         "low": float(_candle_value(candle, "low")),
@@ -72,14 +83,19 @@ def load_market_data(force=False):
                     }
                     numeric = [values[k] for k in ("open", "high", "low", "close")]
                     if all(math.isfinite(v) and v > 0 for v in numeric):
-                        if values["high"] >= max(values["open"], values["close"], values["low"]) and values["low"] <= min(values["open"], values["close"], values["high"]):
+                        if (
+                            values["high"] >= max(values["open"], values["close"], values["low"])
+                            and values["low"] <= min(values["open"], values["close"], values["high"])
+                        ):
                             valid.append(values)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     continue
+            valid.sort(key=lambda item: item["time"])
             if len(valid) >= 50:
                 result["OTC"][label][symbol] = valid[-100:]
+
         if not any(result["OTC"].values()):
-            raise RuntimeError("OTCharts returned fewer than 50 valid candles")
+            raise RuntimeError("OTCharts returned fewer than 50 closed valid candles")
         _cache = result
         _cache_time = time.time()
         _last_error = None
