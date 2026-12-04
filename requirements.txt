@@ -1,5 +1,2 @@
-python-telegram-bot[job-queue]==21.10
-numpy==2.2.2
-pandas==2.2.3
-otcharts==0.7.0
+python-telegram-bot==21.10
 openai>=1.68,<3
