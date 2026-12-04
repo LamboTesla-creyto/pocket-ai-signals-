@@ -127,8 +127,8 @@ async def automatic_scan(context: ContextTypes.DEFAULT_TYPE):
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable is missing")
-    if not os.getenv("OTCHARTS_API_KEY"):
-        raise RuntimeError("OTCHARTS_API_KEY environment variable is missing")
+    # Screenshot AI can run without market-data API credentials.
+    # /scan reports unavailable OTC data when the provider key is missing.
     app = Application.builder().token(TOKEN).build()
     app.bot_data["chat_ids"] = list_chat_ids()
     app.add_handler(CommandHandler("start", start))
