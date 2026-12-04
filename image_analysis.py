@@ -83,7 +83,36 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
                 break
         if response is None:
             raise last_error or RuntimeError("Gemini models unavailable")
-        answer = response.text or "WAIT՝ հնարավոր չէ որոշել։"
+        answer = (response.text or "").strip()
+
+        # Reject cut-off or malformed model output instead of sending a broken signal.
+        valid_signal = any(word in answer.upper() for word in ("CALL", "PUT", "WAIT"))
+        if len(answer) < 45 or not valid_signal:
+            logging.warning("Gemini returned incomplete analysis; requesting a concise retry.")
+            retry_contents = [
+                "Նորից նայիր նույն screenshot-ը։ Պատասխանիր ամբողջական, շատ կարճ հայերենով՝ "
+                "ՈՒՂՂՈՒԹՅՈՒՆ՝ CALL/PUT/WAIT; ԺԱՄԿԵՏ՝ M1/M3/անհայտ; "
+                "ՊԱՏՃԱՌ՝ մեկ կարճ նախադասություն; ՎՍՏԱՀՈՒԹՅՈՒՆ՝ ցածր/միջին/բարձր։ "
+                "Եթե վստահ չես՝ WAIT։ Մի կտրիր պատասխանը։",
+                image_part,
+            ]
+            retry_response = await asyncio.to_thread(
+                client.models.generate_content,
+                model=MODEL,
+                contents=retry_contents,
+                config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=180),
+            )
+            retry_answer = (retry_response.text or "").strip()
+            if len(retry_answer) >= 30 and any(word in retry_answer.upper() for word in ("CALL", "PUT", "WAIT")):
+                answer = retry_answer
+            else:
+                answer = (
+                    "ՈՒՂՂՈՒԹՅՈՒՆ՝ WAIT\n"
+                    "ԺԱՄԿԵՏ՝ անհայտ\n"
+                    "ՊԱՏՃԱՌ՝ AI-ն չվերադարձավ ամբողջական վերլուծություն։\n"
+                    "ՎՍՏԱՀՈՒԹՅՈՒՆ՝ ցածր"
+                )
+
         await message.reply_text(
             "📊 POCKET OPTION — AI ՎԵՐԼՈՒԾՈՒԹՅՈՒՆ\n\n"
             + answer
