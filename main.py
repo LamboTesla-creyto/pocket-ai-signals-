@@ -130,7 +130,7 @@ def main():
     # Screenshot AI can run without market-data API credentials.
     # /scan reports unavailable OTC data when the provider key is missing.
     app = Application.builder().token(TOKEN).build()
-    app.bot_data["chat_ids"] = list_chat_ids()
+    app.bot_data["chat_ids"] = set(list_chat_ids())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("status", status))
