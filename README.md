@@ -1,6 +1,6 @@
 # Pocket AI Signals Bot
 
-Telegram signal-only bot for Pocket Option OTC candles. It does not place trades.
+Telegram signal-only bot for Pocket Option charts and OTC candles. It does not place trades.\n\nSend a chart screenshot to the Telegram bot for AI-based visual analysis (CALL / PUT / WAIT). This uses the OpenAI API and works independently of the OTC market-data API.
 
 ## Strategy
 
@@ -14,7 +14,7 @@ Telegram signal-only bot for Pocket Option OTC candles. It does not place trades
 - Minimum technical score: 80/100. This score is **not** a probability of winning.
 - Only fully closed candles are analysed. If the data provider cannot supply valid candles, the bot returns no signal.
 
-## Telegram commands
+## Screenshot AI\n\nSend a clear Pocket Option chart screenshot to the bot. It responds in Armenian with CALL / PUT / WAIT, timeframe if visible, and a short explanation. It must not invent hidden indicator values; unclear charts should return WAIT. This is a visual estimate, not a guaranteed trading signal. Test on a demo account first.\n\n## Telegram commands
 
 - `/start` — subscribe this chat to automatic signals.
 - `/scan` — run a manual scan.
@@ -28,7 +28,7 @@ After at least 20 rated outcomes for an asset/timeframe, the scanner suppresses 
 ## Environment variables
 
 - `TELEGRAM_BOT_TOKEN` — Telegram bot token.
-- `OTCHARTS_API_KEY` — OTCharts data key.
+- `OPENAI_API_KEY` — OpenAI API key required for screenshot analysis. ChatGPT subscriptions do not include API usage; API billing is separate.\n- `OPENAI_MODEL` — optional vision-capable model name; defaults to `gpt-4o-mini`.\n- `OTCHARTS_API_KEY` — optional for screenshot analysis, required for market-data `/scan`.
 - `OTC_SYMBOL` — optional OTC symbol; defaults to `EURUSD_otc`.
 - `SIGNAL_DB_PATH` — optional path for the SQLite feedback database; defaults to `signals.db`.
 
