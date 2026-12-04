@@ -2,7 +2,15 @@ import base64
 import logging
 import os
 
-from openai import AsyncOpenAI
+from openai import (
+    AsyncOpenAI,
+    AuthenticationError,
+    RateLimitError,
+    NotFoundError,
+    BadRequestError,
+    APIConnectionError,
+    APITimeoutError,
+)
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -26,8 +34,7 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         await update.message.reply_text(
-            "⚠️ AI նկարի վերլուծությունը միացնելու համար սերվերի Secrets-ում "
-            "ավելացրու OPENAI_API_KEY։"
+            "⚠️ AI նկարի վերլուծության համար GitHub Secrets-ում պետք է լինի OPENAI_API_KEY։"
         )
         return
 
@@ -62,8 +69,24 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
             + "\n\n⚠️ Սա screenshot-ի հիման վրա գնահատում է, ոչ երաշխավորված ազդանշան։ "
               "Սկզբում փորձարկիր demo հաշվով։"
         )
-    except Exception:
+    except AuthenticationError:
+        logging.exception("OpenAI authentication failed")
+        diagnostic = "OpenAI API բանալին սխալ է կամ անվավեր է։ Ստուգիր OPENAI_API_KEY Secret-ը։"
+    except RateLimitError:
+        logging.exception("OpenAI rate limit or quota error")
+        diagnostic = "OpenAI API-ի սահմանաչափը կամ վճարային quota-ն սպառված է։ Ստուգիր API Billing-ը։"
+    except NotFoundError:
+        logging.exception("OpenAI model not found")
+        diagnostic = f"OpenAI մոդելը ({MODEL}) հասանելի չէ։"
+    except BadRequestError:
+        logging.exception("OpenAI rejected image request")
+        diagnostic = "OpenAI-ը մերժեց նկարի հարցումը։ Փորձիր սովորական JPG/PNG screenshot։"
+    except (APIConnectionError, APITimeoutError):
+        logging.exception("OpenAI connection failed")
+        diagnostic = "OpenAI API-ին միանալու խնդիր կա։ Փորձիր մի փոքր ուշ։"
+    except Exception as exc:
         logging.exception("Chart image analysis failed")
-        await update.message.reply_text(
-            "❌ Չկարողացա վերլուծել նկարը։ Ուղարկիր ավելի հստակ screenshot։"
-        )
+        diagnostic = f"Տեխնիկական սխալ՝ {type(exc).__name__}։"
+
+    if "diagnostic" in locals():
+        await update.message.reply_text("❌ " + diagnostic)
