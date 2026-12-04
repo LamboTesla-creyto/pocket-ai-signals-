@@ -108,8 +108,8 @@ async def automatic_scan(context: ContextTypes.DEFAULT_TYPE):
         message = format_scan_results(results)
         for chat_id in list(chats):
             try:
-                record_signals(chat_id, results)
                 await context.bot.send_message(chat_id=chat_id, text=message)
+                record_signals(chat_id, results)
             except Exception:
                 logging.exception("Signal delivery failed")
     except Exception:
