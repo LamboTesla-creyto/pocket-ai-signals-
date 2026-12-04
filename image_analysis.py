@@ -49,15 +49,40 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
         image_part = types.Part.from_bytes(data=bytes(raw), mime_type=mime_type)
 
         client = genai.Client(api_key=api_key)
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=MODEL,
-            contents=[
-                SYSTEM_PROMPT + "\nՎերլուծիր այս Pocket Option chart-ը և ասա հաջորդ մոմի հնարավոր ուղղությունը։",
-                image_part,
-            ],
-            config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=300),
-        )
+        request_contents = [
+            SYSTEM_PROMPT + "\nՎերլուծիր այս Pocket Option chart-ը և ասա հաջորդ մոմի հնարավոր ուղղությունը։",
+            image_part,
+        ]
+        response = None
+        last_error = None
+        # Gemini may temporarily return 503 ServerError when a model is overloaded.
+        # Retry briefly, then fall back to the lighter Flash-Lite model.
+        models_to_try = [MODEL]
+        if MODEL != "gemini-3.5-flash-lite":
+            models_to_try.append("gemini-3.5-flash-lite")
+        for model_name in models_to_try:
+            for attempt in range(2):
+                try:
+                    response = await asyncio.to_thread(
+                        client.models.generate_content,
+                        model=model_name,
+                        contents=request_contents,
+                        config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=300),
+                    )
+                    break
+                except Exception as model_error:
+                    last_error = model_error
+                    status_code = getattr(model_error, "code", None)
+                    is_server_error = type(model_error).__name__ == "ServerError" or status_code == 503
+                    if not is_server_error:
+                        raise
+                    logging.warning("Gemini model %s temporarily unavailable (attempt %s): %s", model_name, attempt + 1, model_error)
+                    if attempt == 0:
+                        await asyncio.sleep(2)
+            if response is not None:
+                break
+        if response is None:
+            raise last_error or RuntimeError("Gemini models unavailable")
         answer = response.text or "WAIT՝ հնարավոր չէ որոշել։"
         await message.reply_text(
             "📊 POCKET OPTION — AI ՎԵՐԼՈՒԾՈՒԹՅՈՒՆ\n\n"
