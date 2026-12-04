@@ -34,12 +34,12 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    ai_ready = bool(os.getenv("OPENAI_API_KEY"))
+    ai_ready = bool(os.getenv("GEMINI_API_KEY"))
     await update.message.reply_text(
         "🤖 POCKET AI STATUS\n"
         "🟢 Telegram՝ աշխատում է\n"
         "🖼 Ռեժիմ՝ միայն screenshot-ի վերլուծություն\n"
-        f"🧠 Նկարի AI՝ {'միացված է' if ai_ready else 'OPENAI_API_KEY չկա'}\n"
+        f"🧠 Նկարի AI՝ {'Gemini միացված է' if ai_ready else 'GEMINI_API_KEY չկա'}\n"
         "⏱ Աջակցվող ժամկետներ՝ M1 / M3 (եթե նկարում տեսանելի են)"
     )
 
@@ -52,7 +52,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("status", status))
-    app.add_handler(MessageHandler(filters.PHOTO, analyze_chart_photo))
+    app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, analyze_chart_photo))
 
     logging.info("Pocket AI Screenshot Bot started")
     app.run_polling()
