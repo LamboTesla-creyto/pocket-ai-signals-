@@ -9,6 +9,19 @@ from telegram.ext import ContextTypes
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
+async def generate_with_timeout(client, model_name, contents, config):
+    """Return control to the bot if the Gemini request hangs."""
+    return await asyncio.wait_for(
+        asyncio.to_thread(
+            client.models.generate_content,
+            model=model_name,
+            contents=contents,
+            config=config,
+        ),
+        timeout=35,
+    )
+
+
 SYSTEM_PROMPT = """Դու Pocket Option գրաֆիկի նկարների տեխնիկական վերլուծիչ ես։
 Մի հորինիր գներ կամ ցուցիչների արժեքներ։ Օգտագործիր միայն նկարում տեսանելի
 տեղեկությունը։ Գնահատիր միտումը, վերջին մոմերը, աջակցությունն ու դիմադրությունը,
@@ -63,11 +76,11 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
         for model_name in models_to_try:
             for attempt in range(2):
                 try:
-                    response = await asyncio.to_thread(
-                        client.models.generate_content,
-                        model=model_name,
-                        contents=request_contents,
-                        config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=300),
+                    response = await generate_with_timeout(
+                        client,
+                        model_name,
+                        request_contents,
+                        types.GenerateContentConfig(temperature=0.1, max_output_tokens=300),
                     )
                     break
                 except Exception as model_error:
@@ -96,11 +109,11 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "Եթե վստահ չես՝ WAIT։ Մի կտրիր պատասխանը։",
                 image_part,
             ]
-            retry_response = await asyncio.to_thread(
-                client.models.generate_content,
-                model=MODEL,
-                contents=retry_contents,
-                config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=180),
+            retry_response = await generate_with_timeout(
+                client,
+                MODEL,
+                retry_contents,
+                types.GenerateContentConfig(temperature=0.1, max_output_tokens=180),
             )
             retry_answer = (retry_response.text or "").strip()
             if len(retry_answer) >= 30 and any(word in retry_answer.upper() for word in ("CALL", "PUT", "WAIT")):
@@ -122,7 +135,9 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
     except Exception as exc:
         logging.exception("Gemini chart image analysis failed")
         error_text = str(exc).lower()
-        if "quota" in error_text or "resource_exhausted" in error_text or "429" in error_text:
+        if isinstance(exc, asyncio.TimeoutError):
+            diagnostic = "Gemini-ը 35 վայրկյանում չպատասխանեց։ Փորձիր նորից կամ ուղարկիր ավելի հստակ screenshot։"
+        elif "quota" in error_text or "resource_exhausted" in error_text or "429" in error_text:
             diagnostic = "Gemini-ի անվճար հարցումների սահմանաչափը ժամանակավորապես սպառվել է։ Փորձիր ավելի ուշ։"
         elif "api key" in error_text or "unauthenticated" in error_text or "403" in error_text or "401" in error_text:
             diagnostic = "Gemini API բանալին սխալ է կամ հասանելիություն չունի։ Ստուգիր GEMINI_API_KEY Secret-ը։"
