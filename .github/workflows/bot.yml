@@ -1,11 +1,9 @@
-name: Pocket AI Signals Bot
+name: Pocket AI Screenshot Bot
 
 on:
   push:
     branches:
       - main
-  schedule:
-    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -21,20 +19,15 @@ jobs:
     timeout-minutes: 350
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      OTCHARTS_API_KEY: ${{ secrets.OTCHARTS_API_KEY }}
-      # Read the latest repository secret whenever this workflow starts.
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Install dependencies
         run: pip install -r requirements.txt
-
       - name: Start Telegram bot
         run: python -u main.py
