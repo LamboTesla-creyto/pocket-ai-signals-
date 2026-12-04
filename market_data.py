@@ -9,6 +9,7 @@ _symbol = None
 _cache = None
 _cache_time = 0
 _last_error = None
+_usage_cache = None
 
 
 def _provider():
@@ -22,22 +23,32 @@ def _provider():
         available = list(_client.symbols("otc"))
         names = [getattr(item, "symbol", None) for item in available]
         names = [name for name in names if name]
-        preferred = os.getenv("OTC_SYMBOL")
-        if preferred:
-            if preferred not in names:
-                raise RuntimeError("OTC_SYMBOL is not available for this API key")
+        preferred = os.getenv("OTC_SYMBOL", "EURUSD_otc")
+        if preferred in names:
             _symbol = preferred
         elif names:
             _symbol = names[0]
         else:
-            raise RuntimeError("No OTC symbols available")
+            raise RuntimeError("No OTC symbols available to this API key")
         logger.info("OTCharts selected OTC symbol: %s", _symbol)
     return _client, _symbol
 
 
 def get_market_settings():
-    return {"OTC": {"enabled": True, "symbols_limit": 1,
-                    "timeframes": [60, 180], "automatic_interval_hours": 8}}
+    return {
+        "OTC": {
+            "enabled": True,
+            "symbols_limit": 1,
+            "timeframes": [60, 180],
+            "automatic_interval_hours": 8,
+        }
+    }
+
+
+def _candle_value(candle, field):
+    if isinstance(candle, dict):
+        return candle.get(field)
+    return getattr(candle, field, None)
 
 
 def load_market_data(force=False):
@@ -49,13 +60,24 @@ def load_market_data(force=False):
         result = {"OTC": {"M1": {}, "M3": {}}}
         for seconds, label in ((60, "M1"), (180, "M3")):
             candles = list(client.candles("otc", symbol, tf=seconds, limit=100))
-            closes = []
+            valid = []
             for candle in candles:
-                close = float(candle.close)
-                if math.isfinite(close) and close > 0:
-                    closes.append(close)
-            if len(closes) >= 50:
-                result["OTC"][label][symbol] = closes[-100:]
+                try:
+                    values = {
+                        "time": _candle_value(candle, "time"),
+                        "open": float(_candle_value(candle, "open")),
+                        "high": float(_candle_value(candle, "high")),
+                        "low": float(_candle_value(candle, "low")),
+                        "close": float(_candle_value(candle, "close")),
+                    }
+                    numeric = [values[k] for k in ("open", "high", "low", "close")]
+                    if all(math.isfinite(v) and v > 0 for v in numeric):
+                        if values["high"] >= max(values["open"], values["close"], values["low"]) and values["low"] <= min(values["open"], values["close"], values["high"]):
+                            valid.append(values)
+                except (TypeError, ValueError):
+                    continue
+            if len(valid) >= 50:
+                result["OTC"][label][symbol] = valid[-100:]
         if not any(result["OTC"].values()):
             raise RuntimeError("OTCharts returned fewer than 50 valid candles")
         _cache = result
@@ -77,6 +99,9 @@ def market_status():
         state = "CONNECTED"
     else:
         state = "READY_NOT_TESTED"
-    return {"normal": "DISABLED", "otc": state,
-            "symbol": _symbol or os.getenv("OTC_SYMBOL", "AUTO"),
-            "updated_at": int(_cache_time) if _cache_time else 0}
+    return {
+        "normal": "DISABLED",
+        "otc": state,
+        "symbol": _symbol or os.getenv("OTC_SYMBOL", "EURUSD_otc"),
+        "updated_at": int(_cache_time) if _cache_time else 0,
+    }
