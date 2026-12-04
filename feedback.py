@@ -23,6 +23,12 @@ def _connect():
         CREATE INDEX IF NOT EXISTS idx_feedback_pair
         ON signal_feedback(asset, timeframe, outcome)
     """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS chat_subscriptions (
+            chat_id INTEGER PRIMARY KEY,
+            created_at INTEGER NOT NULL
+        )
+    """)
     return connection
 
 
@@ -97,3 +103,19 @@ def performance_filter_allows(asset, timeframe):
     stats = pair_performance(asset, timeframe)
     # Do not adapt from a tiny sample. Require 20 rated outcomes.
     return stats["total"] < 20 or stats["win_rate"] >= 0.50
+
+
+def subscribe_chat(chat_id):
+    with _connect() as connection:
+        connection.execute(
+            "INSERT OR IGNORE INTO chat_subscriptions(chat_id, created_at) VALUES (?, ?)",
+            (int(chat_id), int(time.time())),
+        )
+
+
+def list_chat_ids():
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT chat_id FROM chat_subscriptions ORDER BY created_at"
+        ).fetchall()
+    return {int(row[0]) for row in rows}
