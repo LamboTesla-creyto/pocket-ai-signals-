@@ -6,6 +6,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 
 from market_data import load_market_data, market_status
 from scanner import scan_assets, format_scan_results
+from feedback import record_signals, record_result, get_stats
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -23,14 +24,20 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🤖 Pocket AI Signals Bot\n"
         "📊 OTC | ⏱ M1 / M3\n"
         "🔄 Ավտոմատ սկան՝ 8 ժամը մեկ\n\n"
-        "/scan - Սկանավորել հիմա\n/status - Կարգավիճակ\n/help - Օգնություն"
+        "/scan - Սկանավորել հիմա\n"
+        "/result WIN կամ LOSS - Գնահատել վերջին ազդանշանը\n"
+        "/stats - Արդյունքների վիճակագրություն\n"
+        "/status - Կարգավիճակ\n/help - Օգնություն"
     )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "/start - Միանալ և ստանալ ազդանշաններ\n"
-        "/scan - Սկանավորել հիմա\n/status - Բոտի կարգավիճակ"
+        "/start - Միանալ ազդանշաններին\n"
+        "/scan - Սկանավորել հիմա\n"
+        "/result WIN կամ LOSS - Գրանցել արդյունքը\n"
+        "/stats - Ճշտության վիճակագրություն\n"
+        "/status - Բոտի կարգավիճակ"
     )
 
 
@@ -53,11 +60,35 @@ async def scan_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(
                 "⚠️ OTC տվյալները չստացվեցին։ Ստուգիր /status։"
             )
-        else:
-            await update.message.reply_text(format_scan_results(scan_assets(data)))
+            return
+        results = scan_assets(data)
+        record_signals(update.effective_chat.id, results)
+        await update.message.reply_text(format_scan_results(results))
     except Exception:
         logging.exception("Manual scan failed")
         await update.message.reply_text("❌ Սկանավորման սխալ։")
+
+
+async def result_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args or context.args[0].upper() not in ("WIN", "LOSS"):
+        await update.message.reply_text("Օգտագործիր՝ /result WIN կամ /result LOSS")
+        return
+    saved = record_result(update.effective_chat.id, context.args[0])
+    if saved:
+        await update.message.reply_text("✅ Արդյունքը գրանցվեց։ Շնորհակալություն։")
+    else:
+        await update.message.reply_text("Չկա չգնահատված ազդանշան։ Նախ օգտագործիր /scan։")
+
+
+async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    stats = get_stats(update.effective_chat.id)
+    await update.message.reply_text(
+        "📊 POCKET AI STATISTICS\n"
+        f"✅ WIN՝ {stats['wins']}\n"
+        f"❌ LOSS՝ {stats['losses']}\n"
+        f"⏳ Չգնահատված՝ {stats['pending']}\n"
+        f"🎯 Ճշտություն՝ {stats['win_rate']}% ({stats['total']} գնահատված)"
+    )
 
 
 async def automatic_scan(context: ContextTypes.DEFAULT_TYPE):
@@ -77,6 +108,7 @@ async def automatic_scan(context: ContextTypes.DEFAULT_TYPE):
         message = format_scan_results(results)
         for chat_id in list(chats):
             try:
+                record_signals(chat_id, results)
                 await context.bot.send_message(chat_id=chat_id, text=message)
             except Exception:
                 logging.exception("Signal delivery failed")
@@ -94,7 +126,8 @@ def main():
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("status", status))
     app.add_handler(CommandHandler("scan", scan_command))
-    # One symbol x two timeframes, three scheduled scans/day: about 180 candle calls/month.
+    app.add_handler(CommandHandler("result", result_command))
+    app.add_handler(CommandHandler("stats", stats_command))
     app.job_queue.run_repeating(
         automatic_scan, interval=AUTO_SCAN_HOURS * 3600,
         first=60, name="otc_auto_scan"
