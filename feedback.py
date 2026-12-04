@@ -32,7 +32,7 @@ def record_signals(chat_id, results):
     rows = [
         (int(chat_id), item["asset"], item["timeframe"], item["signal"],
          int(item["confidence"]), int(time.time()))
-        for item in results if item.get("signal") in ("CALL", "PUT")
+        for item in results[:1] if item.get("signal") in ("CALL", "PUT")
     ]
     if not rows:
         return 0
