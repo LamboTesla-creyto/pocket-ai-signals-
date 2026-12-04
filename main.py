@@ -2,7 +2,9 @@ import logging
 import os
 
 from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
+
+from image_analysis import analyze_chart_photo
 
 from market_data import load_market_data, market_status
 from scanner import scan_assets, format_scan_results
@@ -26,6 +28,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🤖 Pocket AI Signals Bot\n"
         "📊 OTC | ⏱ M1 / M3\n"
+        "🖼 Ուղարկիր գրաֆիկի screenshot-ը՝ AI վերլուծության համար։\n"
         "🔄 Ավտոմատ սկան՝ 8 ժամը մեկ\n\n"
         "/scan - Սկանավորել հիմա\n"
         "/result WIN կամ LOSS - Գնահատել վերջին ազդանշանը\n"
@@ -40,7 +43,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/scan - Սկանավորել հիմա\n"
         "/result WIN կամ LOSS - Գրանցել արդյունքը\n"
         "/stats - Ճշտության վիճակագրություն\n"
-        "/status - Բոտի կարգավիճակ"
+        "/status - Բոտի կարգավիճակ\n\n"
+        "🖼 Ուղարկիր Pocket Option-ի գրաֆիկի screenshot-ը՝ AI վերլուծության համար։"
     )
 
 
@@ -51,6 +55,7 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🟢 Telegram՝ աշխատում է\n"
         f"🌐 OTC՝ {info['otc']}\n"
         f"📈 Զույգ՝ {info['symbol']}\n"
+        f"🧠 Նկարի AI՝ {'միացված է' if os.getenv('OPENAI_API_KEY') else 'OPENAI_API_KEY չկա'}\n"
         "⏱ M1 / M3 | ավտոմատ՝ 8 ժամը մեկ"
     )
 
@@ -132,6 +137,7 @@ def main():
     app.add_handler(CommandHandler("scan", scan_command))
     app.add_handler(CommandHandler("result", result_command))
     app.add_handler(CommandHandler("stats", stats_command))
+    app.add_handler(MessageHandler(filters.PHOTO, analyze_chart_photo))
     app.job_queue.run_repeating(
         automatic_scan, interval=AUTO_SCAN_HOURS * 3600,
         first=60, name="otc_auto_scan"
