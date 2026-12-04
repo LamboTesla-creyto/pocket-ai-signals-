@@ -6,7 +6,9 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 
 from market_data import load_market_data, market_status
 from scanner import scan_assets, format_scan_results
-from feedback import record_signals, record_result, get_stats
+from feedback import (
+    record_signals, record_result, get_stats, subscribe_chat, list_chat_ids
+)
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -17,6 +19,7 @@ AUTO_SCAN_HOURS = 8
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    subscribe_chat(update.effective_chat.id)
     context.application.bot_data.setdefault("chat_ids", set()).add(
         update.effective_chat.id
     )
@@ -122,6 +125,7 @@ def main():
     if not os.getenv("OTCHARTS_API_KEY"):
         raise RuntimeError("OTCHARTS_API_KEY environment variable is missing")
     app = Application.builder().token(TOKEN).build()
+    app.bot_data["chat_ids"] = list_chat_ids()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("status", status))
