@@ -33,6 +33,16 @@ class TestFeedback(unittest.TestCase):
     def test_pair_filter_waits_for_sample(self):
         self.assertTrue(feedback.performance_filter_allows("EURUSD_otc", "M1"))
 
+    def test_pair_filter_learns_from_twenty_losses(self):
+        signal = [{
+            "asset": "GBPUSD_otc", "timeframe": "M3",
+            "signal": "PUT", "confidence": 90,
+        }]
+        for _ in range(20):
+            feedback.record_signals(456, signal)
+            self.assertTrue(feedback.record_result(456, "LOSS"))
+        self.assertFalse(feedback.performance_filter_allows("GBPUSD_otc", "M3"))
+
 
 if __name__ == "__main__":
     unittest.main()
