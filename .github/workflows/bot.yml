@@ -22,6 +22,7 @@ jobs:
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       OTCHARTS_API_KEY: ${{ secrets.OTCHARTS_API_KEY }}
+      # Read the latest repository secret whenever this workflow starts.
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
     steps:
       - name: Checkout
