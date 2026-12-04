@@ -9,8 +9,8 @@ from telegram.ext import ContextTypes
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
-async def generate_with_timeout(client, model_name, contents, config):
-    """Return control to the bot if the Gemini request hangs."""
+async def generate_with_timeout(client, model_name, contents, config, timeout=25):
+    """Bound Gemini latency so the bot can fail over to another model."""
     return await asyncio.wait_for(
         asyncio.to_thread(
             client.models.generate_content,
@@ -18,7 +18,7 @@ async def generate_with_timeout(client, model_name, contents, config):
             contents=contents,
             config=config,
         ),
-        timeout=35,
+        timeout=timeout,
     )
 
 
@@ -68,34 +68,39 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
         ]
         response = None
         last_error = None
-        # Gemini may temporarily return 503 ServerError when a model is overloaded.
-        # Retry briefly, then fall back to the lighter Flash-Lite model.
+        # A timeout must trigger fallback too; previously only HTTP 503 did.
+        fallback_model = "gemini-3.5-flash-lite"
         models_to_try = [MODEL]
-        if MODEL != "gemini-3.5-flash-lite":
-            models_to_try.append("gemini-3.5-flash-lite")
-        for model_name in models_to_try:
-            for attempt in range(2):
-                try:
-                    response = await generate_with_timeout(
-                        client,
-                        model_name,
-                        request_contents,
-                        types.GenerateContentConfig(temperature=0.1, max_output_tokens=300),
-                    )
+        if MODEL != fallback_model:
+            models_to_try.append(fallback_model)
+
+        for model_index, model_name in enumerate(models_to_try):
+            try:
+                response = await generate_with_timeout(
+                    client,
+                    model_name,
+                    request_contents,
+                    types.GenerateContentConfig(temperature=0.1, max_output_tokens=220),
+                    timeout=25 if model_index == 0 else 20,
+                )
+                if response and (response.text or "").strip():
+                    logging.info("Gemini analysis completed with model %s", model_name)
                     break
-                except Exception as model_error:
-                    last_error = model_error
-                    status_code = getattr(model_error, "code", None)
-                    is_server_error = type(model_error).__name__ == "ServerError" or status_code == 503
-                    if not is_server_error:
-                        raise
-                    logging.warning("Gemini model %s temporarily unavailable (attempt %s): %s", model_name, attempt + 1, model_error)
-                    if attempt == 0:
-                        await asyncio.sleep(2)
-            if response is not None:
-                break
-        if response is None:
-            raise last_error or RuntimeError("Gemini models unavailable")
+                raise RuntimeError(f"Gemini model {model_name} returned an empty response")
+            except Exception as model_error:
+                last_error = model_error
+                logging.warning(
+                    "Gemini model %s failed; trying fallback if available: %s",
+                    model_name,
+                    model_error,
+                )
+                if model_index == 0 and len(models_to_try) > 1:
+                    continue
+                raise
+
+        if response is None or not (response.text or "").strip():
+            raise last_error or RuntimeError("Gemini returned an empty response")
+
         answer = (response.text or "").strip()
 
         # Reject cut-off or malformed model output instead of sending a broken signal.
@@ -111,9 +116,10 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
             ]
             retry_response = await generate_with_timeout(
                 client,
-                MODEL,
+                fallback_model,
                 retry_contents,
-                types.GenerateContentConfig(temperature=0.1, max_output_tokens=180),
+                types.GenerateContentConfig(temperature=0.1, max_output_tokens=140),
+                timeout=20,
             )
             retry_answer = (retry_response.text or "").strip()
             if len(retry_answer) >= 30 and any(word in retry_answer.upper() for word in ("CALL", "PUT", "WAIT", "ՎԵՐԵՎ", "ՆԵՐՔԵՎ", "ՍՊԱՍԵԼ")):
@@ -138,7 +144,7 @@ async def analyze_chart_photo(update: Update, context: ContextTypes.DEFAULT_TYPE
         logging.exception("Gemini chart image analysis failed")
         error_text = str(exc).lower()
         if isinstance(exc, asyncio.TimeoutError):
-            diagnostic = "Gemini-ը 35 վայրկյանում չպատասխանեց։ Փորձիր նորից կամ ուղարկիր ավելի հստակ screenshot։"
+            diagnostic = "Gemini-ի հիմնական և պահուստային մոդելները ժամանակին չպատասխանեցին։ Փորձիր նորից մի փոքր ուշ։"
         elif "quota" in error_text or "resource_exhausted" in error_text or "429" in error_text:
             diagnostic = "Gemini-ի անվճար հարցումների սահմանաչափը ժամանակավորապես սպառվել է։ Փորձիր ավելի ուշ։"
         elif "api key" in error_text or "unauthenticated" in error_text or "403" in error_text or "401" in error_text:
